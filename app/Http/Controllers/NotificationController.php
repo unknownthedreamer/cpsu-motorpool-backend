@@ -9,11 +9,15 @@ class NotificationController extends Controller
 {
     public function index(Request $request)
     {
-        if ($request->user()->role === 'admin') {
+        $user = $request->user();
+        if ($user->role === 'admin') {
             app(\App\Services\TripDepartureMonitor::class)->check();
+        } elseif ($user->role === 'driver') {
+            app(\App\Services\TripDepartureMonitor::class)->check((int) $user->id);
         }
         $notifications = Notification::with('trip')
-            ->where('user_id', $request->user()->id)
+            ->where('user_id', $user->id)
+            ->whereNull('dismissed_at')
             ->latest()
             ->get();
 
@@ -35,15 +39,30 @@ class NotificationController extends Controller
 
     public function unreadCount(Request $request)
     {
-        if ($request->user()->role === 'admin') {
+        $user = $request->user();
+        if ($user->role === 'admin') {
             app(\App\Services\TripDepartureMonitor::class)->check();
+        } elseif ($user->role === 'driver') {
+            app(\App\Services\TripDepartureMonitor::class)->check((int) $user->id);
         }
-        $count = Notification::where('user_id', $request->user()->id)
+        $count = Notification::where('user_id', $user->id)
+            ->whereNull('dismissed_at')
             ->where('is_read', false)
             ->count();
 
         return response()->json([
             'count' => $count,
         ]);
+    }
+
+    public function destroy(Request $request, Notification $notification)
+    {
+        abort_unless($notification->user_id === $request->user()->id, 403);
+        // Keep the event key so periodic monitors do not recreate this alert.
+        $notification->dismissed_at = $notification->dismissed_at ?? now();
+        $notification->is_read = true;
+        $notification->save();
+
+        return response()->noContent();
     }
 }

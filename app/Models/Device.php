@@ -23,6 +23,7 @@ class Device extends Model
 
     protected $hidden = [
         'tracker_key_hash',
+        'heartbeat_outage_id',
     ];
 
     protected $appends = [
@@ -34,6 +35,16 @@ class Device extends Model
         'registered_at' => 'datetime',
         'is_online' => 'boolean',
     ];
+
+    public function getLastHeartbeatAtAttribute(?string $value): ?string
+    {
+        return app(TrackerAvailability::class)->parseUtc($value)?->toISOString();
+    }
+
+    public function getLastHeartbeatReceivedAtAttribute(?string $value): ?string
+    {
+        return app(TrackerAvailability::class)->parseUtc($value)?->toISOString();
+    }
 
     public function vehicle()
     {

@@ -27,14 +27,22 @@ class TrackerHeartbeatController extends Controller
 
             $this->validateHeartbeatTime($sent, now('UTC'));
 
-            $previous = $device->getRawOriginal('last_heartbeat_at');
-            $ignored = $previous !== null && $sent->lte(Carbon::parse($previous, 'UTC'));
+            $previous = app(\App\Services\TrackerAvailability::class)->parseSender(
+                $device->getRawOriginal('last_heartbeat_at'),
+                $device->getRawOriginal('last_heartbeat_received_at')
+            );
+            $ignored = $previous !== null && $sent->lte($previous);
             if (!$ignored) {
+                $transitions = app(\App\Services\TrackerHeartbeatTransitions::class);
+                if ($device->availability_status === 'unreachable') {
+                    $transitions->observe($device);
+                }
                 $device->last_heartbeat_at = $sent->format('Y-m-d H:i:s');
                 $device->last_heartbeat_received_at = now('UTC')->format('Y-m-d H:i:s');
                 $device->last_seen = now();
                 $device->is_online = true;
                 $device->save();
+                $transitions->observe($device);
             }
 
             return response()->json([
@@ -43,7 +51,8 @@ class TrackerHeartbeatController extends Controller
                 'acknowledged_sent_at' => $sent->toISOString(),
                 'ignored' => $ignored,
                 'is_online' => $device->is_online,
-                'last_heartbeat_received_at' => $device->getRawOriginal('last_heartbeat_received_at'),
+                'last_heartbeat_at' => $device->last_heartbeat_at,
+                'last_heartbeat_received_at' => $device->last_heartbeat_received_at,
                 'availability_status' => $device->availability_status,
             ]);
         });
